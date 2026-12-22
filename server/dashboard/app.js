@@ -249,7 +249,7 @@ async function load() {
   } catch (err) {
     if (id !== loadId) return;
     showBooth('bad', err instanceof TypeError
-      ? '서버가 꺼졌어요. 부스-시작.bat 이나 대시보드-열기.bat 을 실행하세요.'
+      ? '서버가 꺼졌어요. 2_서버-시작 폴더의 서버-시작.bat 을 실행하세요.'
       : err.message);
   }
 }

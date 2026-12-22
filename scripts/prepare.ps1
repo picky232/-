@@ -1,6 +1,6 @@
 ﻿<#
   저장소를 내려받기만 한 노트북에서도 바로 돌아가게 준비한다.
-  start-booth.ps1 과 open-dashboard.ps1 이 불러다 쓴다.
+  setup.ps1, start-booth.ps1, open-dashboard.ps1 이 불러다 쓴다.
 #>
 
 # 노트북에 Node.js 가 없을 때 받을 판. 올릴 때는 해시도 같이 바꾼다.
@@ -82,6 +82,27 @@ function Initialize-Dependencies([string]$ServerDir) {
     Pop-Location
   }
   Write-Host ""
+}
+
+# 서버 인증서를 만든다. CA 가 이미 있으면 그대로 쓰므로 다시 돌려도
+# 아이패드에 설치해 둔 인증서는 계속 통한다.
+function New-ServerCertificate([string]$ServerDir) {
+  Push-Location $ServerDir
+  try {
+    & node generate-cert.js | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "인증서를 만들지 못했습니다. 위 내용을 확인하세요." }
+  } finally {
+    Pop-Location
+  }
+}
+
+# 아이패드에 설치할 공개 인증서만 꺼내 놓는다.
+# 같은 폴더의 rootCA-key.pem 은 비밀 키라서 절대 함께 복사하지 않는다.
+function Copy-IpadCertificate([string]$ServerDir) {
+  $target = Join-Path (Split-Path -Parent $ServerDir) '3_아이패드로-옮길-파일'
+  New-Item -ItemType Directory -Force -Path $target | Out-Null
+  Copy-Item -Force -Path (Join-Path $ServerDir 'certs\ca\rootCA.pem') -Destination (Join-Path $target 'rootCA.pem')
+  return $target
 }
 
 # 우리 대시보드가 이미 떠 있는지 확인한다

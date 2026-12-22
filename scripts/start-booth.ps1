@@ -37,15 +37,18 @@ if (-not (Test-Path (Join-Path $certDir 'server.pem'))) {
   Write-Host "인증서가 없습니다. 지금 만듭니다..."
   Write-Host "(인증서가 없으면 카메라가 열리지 않습니다)"
   Write-Host ""
-  Push-Location $serverDir
-  node generate-cert.js
-  $certExit = $LASTEXITCODE
-  Pop-Location
-  if ($certExit -ne 0) {
-    Write-Host "인증서를 만들지 못했습니다. 위 내용을 확인하세요."
+  try {
+    New-ServerCertificate $serverDir
+  } catch {
+    Write-Host $_.Exception.Message
     exit 1
   }
+  Write-Host "새 인증서를 만들었습니다. 아이패드에도 설치해야 카메라가 열립니다."
+  Write-Host "설치할 파일: 3_아이패드로-옮길-파일\rootCA.pem"
   Write-Host ""
+}
+if (Test-Path (Join-Path $certDir 'ca\rootCA.pem')) {
+  Copy-IpadCertificate $serverDir | Out-Null
 }
 
 # 서버가 이미 떠 있으면 Node 가 EADDRINUSE 스택을 그대로 뱉는다.
