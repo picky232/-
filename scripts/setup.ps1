@@ -70,10 +70,21 @@ if (Get-NetFirewallRule -DisplayName '분경5컷 부스' -ErrorAction SilentlyCo
 
 Write-Step "4/5 바탕화면 바로가기"
 try {
-  $shell = New-Object -ComObject WScript.Shell
-  $shortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) '분경5컷 서버 시작.lnk'))
-  $shortcut.TargetPath = Join-Path $rootDir '2_서버-시작\서버-시작.bat'
+  # WScript.Shell 은 한국어가 아닌 윈도우에서 한글 경로를 못 쓴다.
+  # 빈 바로가기만 만들게 하고, 한글 경로는 Shell.Application 으로 넣는다.
+  $tempDir = [IO.Path]::GetTempPath()
+  $tempLink = Join-Path $tempDir 'lifefivephoto.lnk'
+  $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($tempLink)
+  $shortcut.TargetPath = $env:ComSpec
   $shortcut.Save()
+
+  $link = (New-Object -ComObject Shell.Application).Namespace($tempDir).ParseName('lifefivephoto.lnk').GetLink
+  $link.Path = Join-Path $rootDir '2_서버-시작\서버-시작.bat'
+  $link.WorkingDirectory = $rootDir
+  $link.Save()
+
+  $desktop = [Environment]::GetFolderPath('Desktop')
+  Move-Item -Force -LiteralPath $tempLink -Destination (Join-Path $desktop '분경5컷 서버 시작.lnk')
   Write-Host "완료"
 } catch {
   Write-Host "만들지 못했습니다. 2_서버-시작 폴더의 서버-시작.bat 을 바로 쓰면 됩니다."
