@@ -19,6 +19,8 @@ $dir = 'C:\분경 테스트 (1)'
 Invoke-WebRequest https://github.com/picky232/LifeFivePhoto/archive/refs/heads/claude/dashboard-app.zip -OutFile r.zip
 Expand-Archive r.zip $dir
 $root = (Get-ChildItem $dir)[0].FullName
+# 더블클릭과 같게: PowerShell 7 이 물려주는 모듈 경로를 윈도우 기본값으로 되돌린다
+$env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
 # Node.js 가 없는 노트북처럼
 $env:Path = ($env:Path -split ';' | Where-Object { $_ -notmatch 'node|npm' }) -join ';'
 Check 'Node 없는 상태로 시작' (-not (Get-Command node -ErrorAction SilentlyContinue))
@@ -45,9 +47,11 @@ Check '서버와 대시보드 켜짐' (WaitFor 60 { (Status).booth })
 Check 'HTTPS' ([bool](Status).secure)
 $edge = { Get-CimInstance Win32_Process -Filter "name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=http://127.0.0.1:3001' } }
 Check '대시보드가 Edge 앱 창으로 열림' (WaitFor 20 { & $edge })
-Check '인증서가 rootCA 로 검증됨 + 업로드' ((& {
-  [IO.File]::WriteAllBytes("$out\p.png", [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='))
-  curl.exe -s --ssl-revoke-best-effort --cacert "$root\3_아이패드로-옮길-파일\rootCA.pem" https://127.0.0.1:3000/upload -F "phone=01000001234" -F "photo=@$out\p.png;type=image/png" }) -match '"success":true')
+[IO.File]::WriteAllBytes("$out\p.png", [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='))
+Copy-Item "$root\3_아이패드로-옮길-파일\rootCA.pem" "$out\ca.pem"
+$up = curl.exe -sS --ssl-no-revoke --cacert "$out\ca.pem" https://127.0.0.1:3000/upload -F "phone=01000001234" -F "photo=@$out\p.png;type=image/png" 2>&1 | Out-String
+Note 'upload' $up
+Check '인증서가 rootCA 로 검증됨 + 업로드' ($up -match 'success"\s*:\s*true')
 $days = Invoke-RestMethod http://127.0.0.1:3001/api/days
 Check '대시보드에 사진이 보임' (@($days)[0].photos -ge 1)
 Note 'output' (Status).outputDir
