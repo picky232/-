@@ -6,8 +6,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "dashboard": "node dashboard.js",
     "cert": "node generate-cert.js",
-    "test": "node test-api.js",
+    "test": "node test-api.js && node --test test-dashboard.js",
     "test:e2e": "node test-e2e.js"
   },
   "dependencies": {

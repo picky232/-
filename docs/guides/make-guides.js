@@ -216,7 +216,7 @@ const SERVER = page(
 <h2>안 되면</h2>
 <table>
   <tr><th>3000번을 이미 쓴다</th><td><code>부스-종료.bat</code> 실행 후 다시 시작</td></tr>
-  <tr><th>Node.js 가 없다</th><td>nodejs.org 에서 LTS 설치 후 재부팅</td></tr>
+  <tr><th>Node.js 가 없다</th><td>인터넷에 연결하고 <code>부스-시작.bat</code> 을 다시 실행 (알아서 받는다)</td></tr>
   <tr><th>방화벽 창이 뜸</th><td><b>개인 네트워크</b> 체크하고 허용</td></tr>
   <tr><th>아이패드가 Wi-Fi 에 못 붙음</th><td>설정 › 네트워크 및 인터넷 › 모바일 핫스팟 껐다 켜기</td></tr>
   <tr><th>페이지는 열리나 카메라가 안 열림</th><td>「아이패드 인증서 설치」 3번</td></tr>

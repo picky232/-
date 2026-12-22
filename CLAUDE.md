@@ -45,7 +45,8 @@ src/auth.ts 수정. 토큰 만료 비교가 `<` 라서 경계값에서 통과함
 # 서버 (노트북)
 cd server && npm install
 npm start                 # 3000번 포트
-npm test                  # API 명세 대조 (16항목)
+npm run dashboard         # 대시보드만 (3001번, 이 노트북에서만 열림)
+npm test                  # API 명세 대조 (16항목) + 대시보드 (9항목)
 npm run test:e2e          # 부스 흐름 통합 (10단계, 크롬 필요)
 
 # 클라이언트
