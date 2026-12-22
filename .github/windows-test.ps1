@@ -35,14 +35,15 @@ $rule = Get-NetFirewallRule -DisplayName '분경5컷 부스' -ErrorAction Silent
 Check '방화벽 규칙' ([bool]$rule)
 if ($rule) { Note 'firewall' (($rule | Get-NetFirewallAddressFilter).RemoteAddress -join ', ') }
 $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) '분경5컷 서버 시작.lnk'
-$target = if (Test-Path $lnk) { (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath }
+$target = if (Test-Path $lnk) { (New-Object -ComObject Shell.Application).Namespace((Split-Path $lnk)).ParseName((Split-Path $lnk -Leaf)).GetLink.Path }
+Note 'shortcut' $target
 Check "바로가기가 서버-시작.bat 을 가리킴" ($target -and (Test-Path -LiteralPath $target))
 $ca = (Get-FileHash "$root\3_아이패드로-옮길-파일\rootCA.pem").Hash
 $log = RunBat "$root\1_서버-세팅\서버-세팅.bat" "$out\setup2.txt"
 Check '다시 세팅해도 인증서 유지' (($log -match '그대로 씁니다') -and $ca -eq (Get-FileHash "$root\3_아이패드로-옮길-파일\rootCA.pem").Hash)
 
 Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Process cmd -ArgumentList "/c `"`"$root\2_서버-시작\서버-시작.bat`" < nul > `"$out\start.txt`" 2>&1`"" -WindowStyle Minimized
+Start-Process -FilePath $lnk  # 바탕화면 바로가기를 더블클릭한 것과 같다
 Check '서버와 대시보드 켜짐' (WaitFor 60 { (Status).booth })
 Check 'HTTPS' ([bool](Status).secure)
 $edge = { Get-CimInstance Win32_Process -Filter "name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=http://127.0.0.1:3001' } }
@@ -63,7 +64,6 @@ $log = RunBat "$root\2_서버-시작\서버-시작.bat" "$out\again.txt"
 Check '이미 켜져 있으면 창만 다시 엶' ($log -match '이미 켜져')
 
 $log = RunBat "$root\2_서버-시작\서버-종료.bat" "$out\stop.txt"; Note 'stop' $log
-Note 'start' (Get-Content -Raw -Encoding utf8 "$out\start.txt")
 Check '서버 종료' (-not (Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue))
 
 Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
