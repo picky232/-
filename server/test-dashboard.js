@@ -27,9 +27,9 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lifefivephoto-dashboard-'));
 const outputDir = path.join(root, 'output');
 let server;
 
-function dashboard(urlPath, { method = 'GET', headers = { 'X-Dashboard': '1' }, host = '127.0.0.1' } = {}) {
+function dashboard(urlPath, { method = 'GET', headers = { 'X-Dashboard': '1' }, host = '127.0.0.1', json } = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host, port: DASHBOARD_PORT, path: urlPath, method, headers }, (res) => {
+    const req = http.request({ host, port: DASHBOARD_PORT, path: urlPath, method, headers: json ? { ...headers, 'Content-Type': 'application/json' } : headers }, (res) => {
       const chunks = [];
       res.on('data', (chunk) => chunks.push(chunk));
       res.on('end', () => {
@@ -39,7 +39,7 @@ function dashboard(urlPath, { method = 'GET', headers = { 'X-Dashboard': '1' }, 
       });
     });
     req.on('error', reject);
-    req.end();
+    req.end(json && JSON.stringify(json));
   });
 }
 
@@ -145,6 +145,38 @@ test('날짜 삭제는 부스 사진만 지우고 다른 파일과 다른 날짜
   assert.deepEqual(first.body, { success: true, deleted: 1, leftover: 1 });
   assert.deepEqual(fs.readdirSync(path.join(outputDir, OLD_DATE)), ['메모.txt']);
   assert.ok(fs.existsSync(path.join(outputDir, todayFolder(), `${PHONE}.png`)));
+});
+
+test('학교를 바꿔도 지난 날짜는 그대로 두고, 원할 때만 함께 바꾼다', async () => {
+  putPhoto(OLD_DATE, `${PHONE}.png`);
+  const format = '{학교} {월}/{일}';
+  const save = (json) => dashboard('/api/settings', { method: 'PUT', json });
+  const settings = async () => (await dashboard('/api/status')).body.settings;
+
+  assert.equal((await save({ school: '가고', format })).status, 200);
+  assert.equal((await save({ school: ' 나고 ', format })).status, 200);
+  let saved = await settings();
+  assert.equal(saved.school, '나고');
+  assert.equal(saved.format, format);
+  assert.equal(saved.days[OLD_DATE].school, '');
+
+  await save({ school: '나고', format, applyToPast: true });
+  saved = await settings();
+  assert.equal(saved.days[OLD_DATE].school, '나고');
+
+  assert.equal((await save({ school: '나고', format: ' ' })).status, 400);
+  assert.equal((await save({ school: '가'.repeat(61), format })).status, 400);
+});
+
+test('날짜마다 이름을 정하고, 날짜를 지우면 이름도 지워진다', async () => {
+  const url = `/api/days/${OLD_DATE}`;
+  const settings = async () => (await dashboard('/api/status')).body.settings;
+  assert.equal((await dashboard(`${url}/name`, { method: 'PUT', json: { school: '다중', name: '다중 축제' } })).status, 200);
+  assert.deepEqual((await settings()).days[OLD_DATE], { school: '다중', name: '다중 축제' });
+  assert.ok(fs.existsSync(path.join(outputDir, OLD_DATE, `${PHONE}.png`)));
+
+  await dashboard(url, { method: 'DELETE' });
+  assert.equal((await settings()).days[OLD_DATE], undefined);
 });
 
 test('폴더 밖을 가리키는 요청은 거절한다', async () => {

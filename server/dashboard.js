@@ -18,6 +18,7 @@ const express = require('express');
 const { spawn } = require('child_process');
 const { defaultOutputDir, todayFolder, localAddresses } = require('./paths');
 const { LOG_FOLDER, logPath, maskPhone, readEvents, writeEvent } = require('./event-log');
+const { readSettings, saveSettings, cleanText, MAX_LENGTH } = require('./settings');
 const { openApp } = require('./open-app');
 
 const HOST = '127.0.0.1';
@@ -144,7 +145,8 @@ function createApp({ port, outputDir, boothPort }) {
   );
 
   app.use(express.static(PAGE_DIR, { cacheControl: false }));
-  app.get('/icon.png', (req, res) => res.sendFile('symbol.png', { root: BRAND_DIR, cacheControl: false }));
+  app.use('/brand', express.static(BRAND_DIR, { cacheControl: false }));
+  app.use(express.json({ limit: '10kb' }));
 
   app.get('/api/status', async (req, res) => {
     const protocol = await probeBooth(boothPort);
@@ -157,6 +159,7 @@ function createApp({ port, outputDir, boothPort }) {
       outputDir,
       today: todayFolder(),
       keepDays: KEEP_DAYS,
+      settings: readSettings(outputDir),
     });
   });
 
@@ -169,6 +172,42 @@ function createApp({ port, outputDir, boothPort }) {
       readEvents(outputDir, date),
     ]);
     res.json({ date, photos, events: events.reverse() });
+  });
+
+  const tooLong = { error: `이름은 ${MAX_LENGTH}자까지 쓸 수 있습니다.` };
+
+  // 학교를 바꿔도 지난 행사 이름까지 바뀌면 안 된다. 원할 때만 함께 바꾼다.
+  app.put('/api/settings', async (req, res) => {
+    const { school: rawSchool, format: rawFormat, applyToPast } = req.body || {};
+    const school = cleanText(rawSchool);
+    const format = cleanText(rawFormat);
+    if (school === null || format === null) return res.status(400).json(tooLong);
+    if (!format) return res.status(400).json({ error: '이름 형태를 입력하세요.' });
+
+    const pastDates = (await listDays(outputDir))
+      .map((day) => day.date)
+      .filter((date) => date < todayFolder());
+    const settings = readSettings(outputDir);
+
+    for (const date of pastDates) {
+      const day = settings.days[date] || {};
+      if (applyToPast === true) settings.days[date] = { ...day, school };
+      else if (day.school === undefined) settings.days[date] = { ...day, school: settings.school };
+    }
+
+    saveSettings(outputDir, { ...settings, school, format });
+    res.json({ success: true });
+  });
+
+  app.put('/api/days/:date/name', (req, res) => {
+    const school = cleanText(req.body?.school);
+    const name = cleanText(req.body?.name);
+    if (school === null || name === null) return res.status(400).json(tooLong);
+
+    const settings = readSettings(outputDir);
+    settings.days[req.params.date] = { school, name };
+    saveSettings(outputDir, settings);
+    res.json({ success: true });
   });
 
   app.get('/photos/:date/:name', (req, res, next) => {
@@ -202,6 +241,14 @@ function createApp({ port, outputDir, boothPort }) {
       await fs.promises.rmdir(dir).catch(() => {}); // 탐색기가 열고 있으면 빈 폴더만 남는다
     }
 
+    if (date !== todayFolder()) {
+      const settings = readSettings(outputDir);
+      if (settings.days[date]) {
+        delete settings.days[date];
+        saveSettings(outputDir, settings);
+      }
+    }
+
     writeEvent(outputDir, 'info', `날짜 전체 삭제: ${date} (사진 ${photos.length}장)`);
     res.json({ success: true, deleted: photos.length, leftover });
   });
@@ -221,6 +268,9 @@ function createApp({ port, outputDir, boothPort }) {
   app.use((req, res) => res.status(404).json({ error: '없는 주소입니다.' }));
 
   app.use((err, req, res, next) => {
+    if (err.status === 400 || err.status === 413) {
+      return res.status(err.status).json({ error: '요청 형식이 올바르지 않습니다.' });
+    }
     console.error('대시보드 오류:', err);
     if (res.headersSent) return next(err);
     // 윈도우에서 사진 뷰어나 인쇄 창이 파일을 쥐고 있으면 지워지지 않는다

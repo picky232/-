@@ -3,6 +3,13 @@
 const REFRESH_MS = 3000;
 const LEVELS = { info: '정상', warn: '주의', error: '오류' };
 const WEEKDAYS = '일월화수목금토';
+const TOKENS = ['학교', '연도', '월', '일', '요일'];
+const PRESETS = [
+  '{학교} {월}월 {일}일 ({요일})',
+  '{월}월 {일}일 {학교}',
+  '{연도}.{월}.{일} {학교}',
+  '{학교} {연도}년 {월}월 {일}일',
+];
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,8 +24,10 @@ const state = {
 /** 화면에 이미 그려진 내용. 바뀐 것이 없으면 다시 그리지 않아 스크롤과 사진이 깜빡이지 않는다 */
 const drawn = new Map();
 
-async function api(path, method = 'GET') {
-  const res = await fetch(path, { method, headers: { 'X-Dashboard': '1' } });
+async function api(path, method = 'GET', data) {
+  const headers = { 'X-Dashboard': '1' };
+  if (data) headers['Content-Type'] = 'application/json';
+  const res = await fetch(path, { method, headers, body: data && JSON.stringify(data) });
   const body = await res.json();
   if (!res.ok) throw new Error(body.error || '처리하지 못했습니다.');
   return body;
@@ -40,10 +49,31 @@ function draw(target, data, build) {
 
 const currentDate = () => state.selected || state.status.today;
 
-function dateLabel(date) {
+function dateParts(date) {
   const [year, month, day] = date.split('-').map(Number);
-  const weekday = WEEKDAYS[new Date(year, month - 1, day).getDay()];
-  return { long: `${year}년 ${month}월 ${day}일 (${weekday})`, short: `${month}월 ${day}일 (${weekday})`, year };
+  return { 연도: year, 월: month, 일: day, 요일: WEEKDAYS[new Date(year, month - 1, day).getDay()] };
+}
+
+function dateLabel(date) {
+  const { 연도, 월, 일, 요일 } = dateParts(date);
+  return `${연도}년 ${월}월 ${일}일 (${요일})`;
+}
+
+function formatName(format, date, school) {
+  const parts = { ...dateParts(date), 학교: school.trim() };
+  const name = format.replace(/\{(.+?)\}/g, (token, key) => (key in parts ? parts[key] : token));
+  return name.replace(/\s+/g, ' ').trim() || dateLabel(date);
+}
+
+/** 날짜에 따로 정한 학교가 있으면 그것을, 없으면 기본 학교를 쓴다 */
+function schoolOf(date) {
+  const { school, days } = state.status.settings;
+  return days[date]?.school ?? school;
+}
+
+function nameOf(date) {
+  const { format, days } = state.status.settings;
+  return days[date]?.name || formatName(format, date, schoolOf(date));
 }
 
 const phoneLabel = (phone) =>
@@ -58,25 +88,25 @@ function renderStatus() {
   const { booth, secure, address } = state.status;
   const node = $('booth');
   node.className = `booth ${booth ? (secure ? 'on' : 'bad') : ''}`;
-  if (!booth) node.textContent = '부스 꺼짐';
+  if (!booth) node.textContent = '부스가 꺼져 있습니다';
   else if (!secure) node.textContent = '인증서가 없어 카메라가 열리지 않습니다';
-  else node.textContent = address ? `부스 켜짐 · 아이패드 주소 ${address}` : '부스 켜짐 · 핫스팟이 꺼져 있습니다';
+  else node.textContent = address ? `부스가 켜져 있어요. 아이패드에서 ${address} 로 접속하세요` : '부스는 켜져 있지만 핫스팟이 꺼져 있습니다';
 }
 
 function renderDays() {
   const selected = currentDate();
-  const thisYear = dateLabel(state.status.today).year;
+  const { settings, today } = state.status;
 
-  draw($('days'), [state.days, selected], () =>
+  draw($('days'), [state.days, selected, settings, today], () =>
     state.days.map((day) => {
-      const label = dateLabel(day.date);
-      const name = day.date === state.status.today ? `오늘 · ${label.short}` : label.short;
-      const info = el('small', { textContent: `사진 ${day.photos}장` });
-      if (day.problems) info.append(' · ', el('span', { className: 'flag', textContent: `문제 ${day.problems}건` }));
-      if (day.expired) info.append(' · ', el('span', { className: 'flag', textContent: '삭제 필요' }));
+      const [, month, date] = day.date.split('-').map(Number);
+      const meta = el('span', { className: 'meta' },
+        el('span', { textContent: day.date === today ? '오늘' : `${month}/${date}` }),
+        el('span', { textContent: `사진 ${day.photos}장` }));
+      if (day.problems) meta.append(el('span', { className: 'flag', textContent: `문제 ${day.problems}건` }));
+      if (day.expired) meta.append(el('span', { className: 'flag', textContent: '삭제 필요' }));
 
-      const button = el('button', { type: 'button' },
-        el('strong', { textContent: label.year === thisYear ? name : `${label.year}년 ${name}` }), info);
+      const button = el('button', { type: 'button' }, el('strong', { textContent: nameOf(day.date) }), meta);
       if (day.date === selected) button.setAttribute('aria-current', 'date');
       button.addEventListener('click', () => selectDay(day.date));
       return el('li', {}, button);
@@ -85,16 +115,22 @@ function renderDays() {
 }
 
 function renderHead() {
-  const date = currentDate();
+  const { date } = state.day;
   const day = state.days.find((item) => item.date === date);
-  $('title').textContent = dateLabel(date).long;
-  $('summary').textContent = day && day.photos
-    ? `사진 ${day.photos}장 · 번호 ${day.people}개 · ${sizeLabel(day.bytes)}`
-    : '저장된 사진 없음';
+  $('title').textContent = nameOf(date);
+  $('date').textContent = dateLabel(date);
+  const counts = day && day.photos
+    ? [`사진 ${day.photos}장`, `번호 ${day.people}개`, sizeLabel(day.bytes)]
+    : ['저장된 사진 없음'];
+  draw($('summary'), counts, () => counts.map((text) => el('span', { textContent: text })));
   $('delete-day').disabled = !day || (!day.photos && !state.day.events.length);
   $('expired').hidden = !day || !day.expired;
   $('expired').textContent =
     `촬영한 지 ${state.status.keepDays}일이 지났습니다. 이용자에게 안내한 기간이 지났으니 사진을 삭제하세요.`;
+}
+
+function emptyMessage(image, text) {
+  return [el('p', { className: 'empty' }, el('img', { src: `/brand/${image}.png`, alt: '' }), text)];
 }
 
 function renderPhotos() {
@@ -105,14 +141,15 @@ function renderPhotos() {
   draw($('photos'), [date, shown, photos.length], () => {
     if (!shown.length) {
       const text = photos.length ? '이 번호로 저장된 사진이 없습니다.' : '이 날짜에 저장된 사진이 없습니다.';
-      return [el('p', { className: 'empty', textContent: text })];
+      return emptyMessage(photos.length ? 'dept-smart' : 'dept-hotel', text);
     }
     return [el('div', { className: 'grid' }, ...shown.map((photo) => {
-      const again = photo.take > 1 ? ` · ${photo.take}번째` : '';
+      const info = el('small', {}, el('span', { textContent: timeLabel(photo.savedAt) }));
+      if (photo.take > 1) info.append(el('span', { textContent: `${photo.take}번째 촬영` }));
       const button = el('button', { type: 'button', className: 'photo' },
         el('img', { loading: 'lazy', alt: '', src: photoUrl(date, photo.name) }),
         el('strong', { textContent: phoneLabel(photo.phone) }),
-        el('small', { textContent: `${timeLabel(photo.savedAt)}${again}` }));
+        info);
       button.addEventListener('click', () => openViewer(date, photo));
       return button;
     }))];
@@ -127,13 +164,13 @@ function renderLogs() {
   draw($('logs'), [date, shown], () => {
     if (!shown.length) {
       const text = onlyProblems ? '문제가 기록되지 않았습니다.' : '이 날짜에 남은 로그가 없습니다.';
-      return [el('p', { className: 'empty', textContent: text })];
+      return emptyMessage('dept-it', text);
     }
-    return [el('table', {}, el('tbody', {}, ...shown.map((event) =>
+    return [el('div', { className: 'log' }, el('table', {}, el('tbody', {}, ...shown.map((event) =>
       el('tr', { className: event.level },
         el('td', { className: 'time', textContent: timeLabel(event.time) }),
         el('td', { className: 'level', textContent: LEVELS[event.level] || event.level }),
-        el('td', { textContent: event.message })))))];
+        el('td', { textContent: event.message }))))))];
   });
 }
 
@@ -189,9 +226,11 @@ function selectDay(date) {
 let toastTimer;
 function toast(message) {
   $('toast').textContent = message;
-  $('toast').hidden = false;
+  // 열려 있는 창보다 위에 뜨도록 껐다 켠다
+  $('toast').hidePopover();
+  $('toast').showPopover();
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 5000);
+  toastTimer = setTimeout(() => { $('toast').hidePopover(); }, 5000);
 }
 
 async function run(action) {
@@ -223,9 +262,10 @@ function openViewer(date, photo) {
   $('viewer').showModal();
 }
 
-$('confirm-no').addEventListener('click', () => $('confirm').close());
+for (const button of document.querySelectorAll('[data-close]')) {
+  button.addEventListener('click', () => button.closest('dialog').close());
+}
 $('confirm-yes').addEventListener('click', () => $('confirm').close('yes'));
-$('viewer-close').addEventListener('click', () => $('viewer').close());
 
 $('viewer-delete').addEventListener('click', () => run(async () => {
   const { date, photo } = viewing;
@@ -238,7 +278,7 @@ $('viewer-delete').addEventListener('click', () => run(async () => {
 
 $('delete-day').addEventListener('click', () => run(async () => {
   const { date, photos } = state.day;
-  if (!(await confirmDelete(`${dateLabel(date).short} 기록을 삭제할까요?`, `사진 ${photos.length}장과 이 날짜의 로그가 노트북에서 지워집니다. 되돌릴 수 없습니다.`))) return;
+  if (!(await confirmDelete(`${nameOf(date)} 기록을 삭제할까요?`, `${dateLabel(date)}에 저장한 사진 ${photos.length}장과 이 날짜의 로그가 노트북에서 지워집니다. 되돌릴 수 없습니다.`))) return;
   const result = await api(`/api/days/${date}`, 'DELETE');
   toast(result.leftover
     ? `사진 ${result.deleted}장을 삭제했습니다. 직접 넣은 파일 ${result.leftover}개는 폴더에 남아 있습니다.`
@@ -246,7 +286,89 @@ $('delete-day').addEventListener('click', () => run(async () => {
   await load();
 }));
 
-$('open-folder').addEventListener('click', () => run(() => api(`/api/days/${currentDate()}/open`, 'POST')));
+$('open-folder').addEventListener('click', () => run(() => api(`/api/days/${state.day.date}/open`, 'POST')));
+
+/* ── 이름 정하기 ────────────────────────────────────────── */
+
+let renaming = null;
+
+function previewDayName() {
+  $('day-preview').textContent = $('day-name').value.trim()
+    || formatName(state.status.settings.format, renaming, $('day-school').value);
+}
+
+$('rename').addEventListener('click', () => {
+  if (!state.day) return;
+  renaming = state.day.date;
+  $('rename-date').textContent = dateLabel(renaming);
+  $('day-school').value = schoolOf(renaming);
+  $('day-name').value = state.status.settings.days[renaming]?.name || '';
+  previewDayName();
+  $('rename-dialog').showModal();
+});
+
+$('rename-form').addEventListener('input', previewDayName);
+$('rename-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  run(async () => {
+    await api(`/api/days/${renaming}/name`, 'PUT', { school: $('day-school').value, name: $('day-name').value });
+    $('rename-dialog').close();
+    toast('이름을 저장했습니다.');
+    await load();
+  });
+});
+
+function previewFormat() {
+  const { today } = state.status;
+  const school = $('school').value;
+  $('format-preview').textContent = formatName($('format').value, today, school);
+  for (const input of document.querySelectorAll('.preset input')) {
+    input.checked = input.value === $('format').value;
+    input.nextElementSibling.textContent = formatName(input.value, today, school.trim() || '학교 이름');
+  }
+}
+
+$('presets').append(...PRESETS.map((format) => {
+  const input = el('input', { type: 'radio', name: 'preset', value: format });
+  input.addEventListener('change', () => { $('format').value = format; });
+  return el('label', { className: 'preset' }, input, el('span'));
+}));
+
+$('tokens').append(...TOKENS.map((token) => {
+  const button = el('button', { type: 'button', textContent: `${token} 넣기` });
+  button.addEventListener('click', () => {
+    const field = $('format');
+    field.setRangeText(`{${token}}`, field.selectionStart, field.selectionEnd, 'end');
+    field.focus();
+    previewFormat();
+  });
+  return button;
+}));
+
+$('open-settings').addEventListener('click', () => {
+  if (!state.status) return;
+  $('school').value = state.status.settings.school;
+  $('format').value = state.status.settings.format;
+  $('apply-past').checked = false;
+  previewFormat();
+  $('settings-dialog').showModal();
+});
+
+$('settings-form').addEventListener('input', previewFormat);
+$('settings-form').addEventListener('change', previewFormat);
+$('settings-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  run(async () => {
+    await api('/api/settings', 'PUT', {
+      school: $('school').value,
+      format: $('format').value,
+      applyToPast: $('apply-past').checked,
+    });
+    $('settings-dialog').close();
+    toast('이름 형태를 저장했습니다.');
+    await load();
+  });
+});
 
 for (const tab of ['photos', 'logs']) {
   $(`tab-${tab}`).addEventListener('click', () => {

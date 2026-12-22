@@ -4,47 +4,81 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>분경5컷 대시보드</title>
-  <link rel="icon" type="image/png" href="/icon.png">
+  <link rel="icon" type="image/png" href="/brand/symbol.png">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header class="top">
-    <h1>분경5컷 <span>대시보드</span></h1>
+  <aside>
+    <h1><img src="/brand/symbol.png" alt="">분경5컷</h1>
+    <nav aria-label="날짜"><ul id="days"></ul></nav>
+    <button type="button" id="open-settings" class="quiet">이름 형태 설정</button>
+  </aside>
+
+  <main>
     <p class="booth" id="booth" role="status">상태 확인 중</p>
-  </header>
 
-  <div class="body">
-    <nav class="days" aria-label="날짜">
-      <ul id="days"></ul>
-    </nav>
-
-    <main>
-      <div class="day-head">
-        <div>
-          <h2 id="title"></h2>
-          <p id="summary"></p>
-        </div>
+    <header class="banner">
+      <div class="banner-text">
+        <h2 id="title"></h2>
+        <p id="date"></p>
+        <p class="counts" id="summary"></p>
         <div class="actions">
+          <button type="button" id="rename" class="primary">이름 바꾸기</button>
           <button type="button" id="open-folder">폴더 열기</button>
           <button type="button" id="delete-day" class="danger">이 날짜 삭제</button>
         </div>
       </div>
+      <img class="mascot" src="/brand/dept-design.png" alt="">
+    </header>
 
-      <p class="notice" id="expired" hidden></p>
+    <p class="notice" id="expired" hidden></p>
 
-      <div class="tools">
-        <div class="tabs" role="tablist">
-          <button type="button" role="tab" id="tab-photos" aria-controls="photos" aria-selected="true">사진</button>
-          <button type="button" role="tab" id="tab-logs" aria-controls="logs" aria-selected="false">로그</button>
-        </div>
-        <input type="search" id="search" inputmode="numeric" placeholder="전화번호로 찾기" aria-label="전화번호로 찾기">
-        <label class="check" id="problems-label" hidden><input type="checkbox" id="problems"> 문제만 보기</label>
+    <div class="tools">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-photos" aria-controls="photos" aria-selected="true">사진</button>
+        <button type="button" role="tab" id="tab-logs" aria-controls="logs" aria-selected="false">로그</button>
       </div>
+      <input type="search" id="search" inputmode="numeric" placeholder="전화번호로 찾기" aria-label="전화번호로 찾기">
+      <label class="check" id="problems-label" hidden><input type="checkbox" id="problems"> 문제만 보기</label>
+    </div>
 
-      <section id="photos" role="tabpanel" aria-labelledby="tab-photos"></section>
-      <section id="logs" role="tabpanel" aria-labelledby="tab-logs" hidden></section>
-    </main>
-  </div>
+    <section id="photos" role="tabpanel" aria-labelledby="tab-photos"></section>
+    <section id="logs" role="tabpanel" aria-labelledby="tab-logs" hidden></section>
+  </main>
+
+  <dialog id="rename-dialog" aria-labelledby="rename-title">
+    <form id="rename-form">
+      <h3 id="rename-title">이름 바꾸기</h3>
+      <p class="hint" id="rename-date"></p>
+      <label>학교<input type="text" id="day-school" maxlength="60" placeholder="예: 분당경영고"></label>
+      <label>이름 직접 쓰기<input type="text" id="day-name" maxlength="60" placeholder="비워 두면 설정한 형태로 표시됩니다"></label>
+      <p class="preview"><span>이렇게 보여요</span><strong id="day-preview"></strong></p>
+      <div class="actions">
+        <button type="button" data-close>취소</button>
+        <button type="submit" class="primary">저장</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <form id="settings-form">
+      <h3 id="settings-title">이름 형태 설정</h3>
+      <p class="hint">날짜마다 붙는 이름을 정합니다. 사진 폴더 이름은 바뀌지 않습니다.</p>
+      <label>기본 학교<input type="text" id="school" maxlength="60" placeholder="예: 분당경영고"></label>
+      <fieldset>
+        <legend>형태 고르기</legend>
+        <div id="presets"></div>
+      </fieldset>
+      <label>직접 만들기<input type="text" id="format" maxlength="60" required></label>
+      <div class="tokens" id="tokens" aria-label="넣을 항목"></div>
+      <label class="check"><input type="checkbox" id="apply-past"> 지난 날짜의 학교도 함께 바꾸기</label>
+      <p class="preview"><span>이렇게 보여요</span><strong id="format-preview"></strong></p>
+      <div class="actions">
+        <button type="button" data-close>취소</button>
+        <button type="submit" class="primary">저장</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="viewer" aria-labelledby="viewer-phone">
     <img id="viewer-image" alt="">
@@ -52,7 +86,7 @@
       <h3 id="viewer-phone"></h3>
       <p id="viewer-info"></p>
       <button type="button" id="viewer-delete" class="danger">사진 삭제</button>
-      <button type="button" id="viewer-close">닫기</button>
+      <button type="button" data-close>닫기</button>
     </div>
   </dialog>
 
@@ -60,12 +94,12 @@
     <h3 id="confirm-title"></h3>
     <p id="confirm-text"></p>
     <div class="actions">
-      <button type="button" id="confirm-no">취소</button>
+      <button type="button" data-close>취소</button>
       <button type="button" id="confirm-yes" class="danger solid">삭제</button>
     </div>
   </dialog>
 
-  <p class="toast" id="toast" role="status" hidden></p>
+  <p class="toast" id="toast" role="status" popover="manual"></p>
 
   <script src="/app.js"></script>
 </body>
