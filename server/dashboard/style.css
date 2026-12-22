@@ -128,6 +128,7 @@ nav { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* 캐릭터가 부스 상태를 말해 준다 */
 .booth { display: flex; align-items: flex-end; gap: 12px; padding: 16px 4px 0; border-top: 1px solid var(--line); }
 .booth p { flex: 1; min-width: 0; margin-bottom: 16px; font-size: 13px; line-height: 20px; color: var(--text-2); }
+.booth strong { display: block; font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--text); }
 .booth img { flex: none; height: 104px; margin-bottom: 8px; }
 .booth.off img { filter: grayscale(1) opacity(.55); }
 .booth.bad p { color: var(--red); font-weight: 500; }

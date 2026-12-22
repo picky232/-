@@ -92,16 +92,17 @@ const photoUrl = (date, name) => `/photos/${date}/${name}`;
 function renderStatus() {
   const { booth, secure, address } = state.status;
   let kind = 'on';
-  let text = `부스가 켜져 있어요. 아이패드에서 ${address} 로 접속하세요.`;
+  let text = '부스가 켜져 있어요. 아이패드 주소는';
   if (!booth) [kind, text] = ['off', '부스가 꺼져 있어요. 사진은 그대로 볼 수 있습니다.'];
   else if (!secure) [kind, text] = ['bad', '인증서가 없어 아이패드 카메라가 열리지 않아요.'];
   else if (!address) [kind, text] = ['bad', '핫스팟이 꺼져 있어요. 켜야 아이패드가 접속합니다.'];
-  showBooth(kind, text);
+  showBooth(kind, text, kind === 'on' ? address : '');
 }
 
-function showBooth(kind, text) {
+function showBooth(kind, text, address = '') {
   $('booth').className = `booth ${kind}`;
-  if ($('booth-text').textContent !== text) $('booth-text').textContent = text;
+  // 주소는 옮겨 적어야 하므로 중간에 줄이 바뀌지 않게 따로 둔다
+  draw($('booth-text'), [text, address], () => (address ? [text, el('strong', { textContent: address })] : [text]));
 }
 
 /** 기록이 있는 달만 오간다. 행사가 없는 달을 하나씩 넘길 필요가 없다 */
