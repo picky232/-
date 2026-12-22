@@ -176,36 +176,27 @@ function createApp({ port, outputDir, boothPort }) {
 
   const tooLong = { error: `이름은 ${MAX_LENGTH}자까지 쓸 수 있습니다.` };
 
-  // 학교를 바꿔도 지난 행사 이름까지 바뀌면 안 된다. 원할 때만 함께 바꾼다.
-  app.put('/api/settings', async (req, res) => {
-    const { school: rawSchool, format: rawFormat, applyToPast } = req.body || {};
-    const school = cleanText(rawSchool);
-    const format = cleanText(rawFormat);
-    if (school === null || format === null) return res.status(400).json(tooLong);
-    if (!format) return res.status(400).json({ error: '이름 형태를 입력하세요.' });
+  // future 면 앞으로 찍는 날짜에도 쓴다. 지난 행사 이름까지 바뀌면 안 되므로,
+  // 아직 따로 정하지 않은 지난 날짜에는 지금까지 보이던 이름을 먼저 적어 둔다.
+  app.put('/api/days/:date/name', async (req, res) => {
+    const { date } = req.params;
+    const [school, format, name] = ['school', 'format', 'name'].map((key) => cleanText(req.body?.[key]));
+    if ([school, format, name].includes(null)) return res.status(400).json(tooLong);
+    if (!format) return res.status(400).json({ error: '이름 모양을 고르세요.' });
 
-    const pastDates = (await listDays(outputDir))
-      .map((day) => day.date)
-      .filter((date) => date < todayFolder());
+    const recorded = (await listDays(outputDir)).map((day) => day.date);
     const settings = readSettings(outputDir);
 
-    for (const date of pastDates) {
-      const day = settings.days[date] || {};
-      if (applyToPast === true) settings.days[date] = { ...day, school };
-      else if (day.school === undefined) settings.days[date] = { ...day, school: settings.school };
+    if (req.body.future === true) {
+      const today = todayFolder();
+      for (const past of recorded.filter((item) => item < today)) {
+        settings.days[past] ??= { school: settings.school, format: settings.format, name: '' };
+      }
+      delete settings.days[today];
+      Object.assign(settings, { school, format });
     }
 
-    saveSettings(outputDir, { ...settings, school, format });
-    res.json({ success: true });
-  });
-
-  app.put('/api/days/:date/name', (req, res) => {
-    const school = cleanText(req.body?.school);
-    const name = cleanText(req.body?.name);
-    if (school === null || name === null) return res.status(400).json(tooLong);
-
-    const settings = readSettings(outputDir);
-    settings.days[req.params.date] = { school, name };
+    settings.days[date] = { school, format, name };
     saveSettings(outputDir, settings);
     res.json({ success: true });
   });
