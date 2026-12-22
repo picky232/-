@@ -96,6 +96,7 @@ async function startServer() {
     env: {
       ...process.env,
       PORT: String(PORT),
+      DASHBOARD_PORT: '3455',
       OUTPUT_DIR: outputDir,
       CERT_DIR: path.join(os.tmpdir(), 'lifefivephoto-no-certs'),
     },

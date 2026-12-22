@@ -59,7 +59,12 @@ if (-not $listeners) {
 Write-Host ""
 
 # ── 핫스팟 ───────────────────────────────────────────────
-& (Join-Path $scriptDir 'hotspot.ps1') off
+try {
+  & (Join-Path $scriptDir 'hotspot.ps1') off
+} catch {
+  Write-Host "핫스팟을 끄지 못했습니다: $($_.Exception.Message)"
+  Write-Host "켜져 있으면 설정 > 네트워크 및 인터넷 > 모바일 핫스팟 에서 직접 꺼주세요."
+}
 
 Write-Host ""
 Write-Host "-----------------------------------------------"

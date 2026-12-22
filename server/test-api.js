@@ -158,7 +158,7 @@ async function startServer() {
 
   serverProcess = spawn(process.execPath, [SERVER_PATH], {
     cwd: __dirname,
-    env: { ...process.env, PORT: String(PORT), OUTPUT_DIR: outputDir },
+    env: { ...process.env, PORT: String(PORT), DASHBOARD_PORT: '3453', OUTPUT_DIR: outputDir },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
