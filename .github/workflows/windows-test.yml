@@ -1,0 +1,30 @@
+name: windows-test
+on:
+  push:
+    branches: [claude/windows-test]
+permissions:
+  contents: read
+jobs:
+  bat:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./.github/windows-test.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: result, path: out }
+  suites:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          cd server; npm ci --no-audit --no-fund; node generate-cert.js | Out-Null
+          $a = npm test 2>&1 | Out-String; $x = $LASTEXITCODE; $a
+          $b = npm run test:e2e 2>&1 | Out-String; $y = $LASTEXITCODE; $b
+          $t = (($a + $b) -split "`r?`n" | Select-String 'FAIL|not ok|통과|# pass|# fail|실패|rror') -join '%0A'
+          "::notice title=suites api=$x e2e=$y::$t"
+          if ($x -or $y) { exit 1 }
